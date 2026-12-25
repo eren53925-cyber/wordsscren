@@ -1,0 +1,2381 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WORLD MONITOR // Küresel İstihbarat, Deniz ve Hava Radarı</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg-dark: #070a0f;
+      --bg-panel: rgba(13, 18, 27, 0.94);
+      --bg-card: #121926;
+      --bg-hover: #1a2436;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --neon-green: #00ff88;
+      --neon-green-dim: rgba(0, 255, 136, 0.14);
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --danger: #ff3b5c;
+      --warning: #ffb020;
+      --cyan: #22d3ee;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* ÜST NAVİGASYON BARI */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      background: linear-gradient(180deg, #0b0e14 0%, #090c11 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      z-index: 2000;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 220px;
+    }
+
+    .pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      box-shadow: 0 0 10px var(--neon-green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    .brand-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      color: #f8fafc;
+    }
+
+    .brand-sub {
+      font-size: 10px;
+      color: var(--neon-green);
+      font-family: 'JetBrains Mono', monospace;
+      opacity: 0.85;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-tab {
+      appearance: none;
+      background: #111620;
+      color: #9aa5b5;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 7px;
+      padding: 8px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.2s ease;
+    }
+
+    .nav-tab:hover {
+      background: #18202e;
+      color: #f1f5f9;
+      border-color: rgba(148, 163, 184, 0.45);
+    }
+
+    .nav-tab.active {
+      background: rgba(0, 255, 136, 0.08);
+      color: #00ff88;
+      border: 1.5px solid #00ff88;
+      box-shadow: 0 0 14px rgba(0, 255, 136, 0.35), inset 0 0 10px rgba(0, 255, 136, 0.12);
+    }
+
+    .top-status {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 220px;
+      justify-content: flex-end;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .stat-pill {
+      background: #111824;
+      border: 1px solid var(--border-subtle);
+      padding: 4px 9px;
+      border-radius: 5px;
+      color: #cbd5e1;
+    }
+
+    /* HARİTA ALANI */
+    #map {
+      position: fixed;
+      top: 56px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #06090e;
+      z-index: 1;
+    }
+
+    .leaflet-container {
+      background: #06090e !important;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* SOL KATMAN PANELİ (ANA MENÜ) */
+    .left-sidebar {
+      position: fixed;
+      top: 68px;
+      left: 12px;
+      bottom: 14px;
+      width: 316px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      z-index: 1200;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55);
+      transition: transform 0.25s ease;
+    }
+
+    .left-sidebar.hidden {
+      display: none;
+    }
+
+    .sidebar-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .sidebar-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+    }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+
+    .badge-count {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      background: var(--neon-green-dim);
+      color: var(--neon-green);
+      border: 1px solid rgba(0, 255, 136, 0.35);
+      padding: 2px 7px;
+      border-radius: 99px;
+    }
+
+    .search-input {
+      width: 100%;
+      background: #090d14;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 6px;
+      padding: 8px 11px;
+      color: #f8fafc;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--neon-green);
+      box-shadow: 0 0 0 2px rgba(0, 255, 136, 0.14);
+    }
+
+    .layers-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+    }
+
+    .layers-list::-webkit-scrollbar,
+    .right-body::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .layers-list::-webkit-scrollbar-thumb,
+    .right-body::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 4px;
+    }
+
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 8px;
+      border-radius: 6px;
+      margin-bottom: 3px;
+      transition: background 0.15s;
+      border: 1px solid transparent;
+    }
+
+    .layer-item:hover {
+      background: var(--bg-hover);
+      border-color: rgba(148, 163, 184, 0.12);
+    }
+
+    .layer-label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      flex: 1;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      user-select: none;
+    }
+
+    .layer-checkbox {
+      accent-color: var(--neon-green);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .layer-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .layer-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .layer-cnt {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: #64748b;
+    }
+
+    .info-btn {
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: transparent;
+      color: #94a3b8;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .info-btn:hover {
+      border-color: var(--neon-green);
+      color: var(--neon-green);
+    }
+
+    .sidebar-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      gap: 8px;
+    }
+
+    /* SAĞ PANEL (DETAY / RADAR / GEMİNİ / GROQ) */
+    .right-panel {
+      position: fixed;
+      top: 68px;
+      right: 12px;
+      bottom: 14px;
+      width: 375px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      z-index: 1200;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.65);
+    }
+
+    .right-panel.hidden {
+      display: none;
+    }
+
+    .right-header {
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .right-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .close-btn {
+      background: transparent;
+      border: 1px solid var(--border-subtle);
+      color: #94a3b8;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .close-btn:hover {
+      color: #fff;
+      border-color: #64748b;
+    }
+
+    .right-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* BUTONLAR */
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 9px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: all 0.18s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #00e67a 0%, #00b86b 100%);
+      color: #03150d;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      box-shadow: 0 0 14px rgba(0, 255, 136, 0.35);
+    }
+
+    .btn-ai {
+      background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
+      color: #ffffff;
+    }
+
+    .btn-ai:hover {
+      filter: brightness(1.1);
+    }
+
+    .btn-secondary {
+      background: #141c2b;
+      color: #cbd5e1;
+      border-color: var(--border-subtle);
+    }
+
+    .btn-secondary:hover {
+      background: #1b263a;
+      color: #ffffff;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* TELEMETRİ GRID */
+    .telemetry-hero {
+      background: linear-gradient(135deg, #0f1726 0%, #0b111c 100%);
+      border: 1px solid rgba(0, 255, 136, 0.22);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .hero-callsign {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .hero-sub {
+      font-size: 11.5px;
+      color: var(--neon-green);
+      margin-top: 2px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .tele-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 9px 10px;
+    }
+
+    .tele-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .tele-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .tele-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    .alert-banner {
+      background: rgba(255, 59, 92, 0.16);
+      border: 1px solid #ff3b5c;
+      color: #ff94a6;
+      padding: 9px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ai-output-box {
+      background: #090d14;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.58;
+      color: #dbeafe;
+      white-space: pre-wrap;
+    }
+
+    /* ÜST KONTROL ŞERİDİ (GEMİ & UÇAK SEKMELERİ İÇİN) */
+    .floating-toolbar {
+      position: fixed;
+      top: 68px;
+      left: 12px;
+      z-index: 1200;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 9px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100vw - 410px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .floating-toolbar.hidden {
+      display: none;
+    }
+
+    .mini-input, .mini-select {
+      background: #090d14;
+      border: 1px solid var(--border-subtle);
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .mini-input:focus, .mini-select:focus {
+      border-color: var(--neon-green);
+    }
+
+    .chip-btn {
+      background: #131b28;
+      border: 1px solid var(--border-subtle);
+      color: #cbd5e1;
+      border-radius: 5px;
+      padding: 5px 9px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--neon-green);
+      color: var(--neon-green);
+    }
+
+    /* GOOD NEWS KARTLARI */
+    .news-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(0, 255, 136, 0.18);
+      border-radius: 8px;
+      padding: 10px 11px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .news-card:hover {
+      background: #162233;
+      border-color: var(--neon-green);
+    }
+
+    .news-cat {
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--neon-green);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .news-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+
+    .news-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* BİLGİ MODALI */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      z-index: 3000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.hidden {
+      display: none;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: #0f1520;
+      border: 1px solid rgba(0, 255, 136, 0.38);
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--neon-green);
+      margin-bottom: 8px;
+    }
+
+    .modal-desc {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+
+    /* LEJANT */
+    .legend-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 99px;
+      padding: 6px 14px;
+      z-index: 1100;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 11px;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+
+    .legend-bar.hidden {
+      display: none;
+    }
+
+    .leg-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .leg-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: #0f1623 !important;
+      color: #e2e8f0 !important;
+      border: 1px solid rgba(0, 255, 136, 0.35);
+      border-radius: 8px !important;
+    }
+
+    .leaflet-popup-tip {
+      background: #0f1623 !important;
+    }
+
+    @media (max-width: 920px) {
+      .brand, .top-status { display: none; }
+      .topbar { justify-content: center; }
+      .left-sidebar { width: 270px; }
+      .right-panel { width: 310px; }
+      .floating-toolbar { max-width: calc(100vw - 24px); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ÜST NAVİGASYON BARI -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="pulse-dot"></span>
+      <div>
+        <div class="brand-title">WORLD MONITOR</div>
+        <div class="brand-sub">GLOBAL TELEMETRY &amp; OSINT</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Ana Sekmeler">
+      <button class="nav-tab active" data-tab="main">🌍 ANA MENÜ</button>
+      <button class="nav-tab" data-tab="goodnews">☀️ GOOD NEWS</button>
+      <button class="nav-tab" data-tab="ships">🚢 GEMİ</button>
+      <button class="nav-tab" data-tab="flights">✈️ UÇAK</button>
+    </nav>
+
+    <div class="top-status">
+      <span class="stat-pill" id="liveCounterPill">SYS: HAZIR</span>
+      <span id="utcClock">--:--:-- UTC</span>
+    </div>
+  </header>
+
+  <!-- HARİTA -->
+  <div id="map"></div>
+
+  <!-- SOL PANEL: KATMAN KONTROLÜ (ANA MENÜ) -->
+  <aside class="left-sidebar" id="leftSidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title-row">
+        <span class="sidebar-title">Küresel Katmanlar</span>
+        <span class="badge-count" id="activeLayerCount">0 Aktif</span>
+      </div>
+      <input
+        type="text"
+        class="search-input"
+        id="layerSearchInput"
+        placeholder="Katman ara..."
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="layers-list" id="layersList"></div>
+
+    <div class="sidebar-footer">
+      <button class="btn btn-primary" style="flex:1" id="btnGeminiBrief">
+        ✨ Gemini AI Brifing
+      </button>
+      <button class="btn btn-secondary" id="btnClearLayers" title="Tüm Katmanları Kapat">
+        Temizle
+      </button>
+    </div>
+  </aside>
+
+  <!-- YÜZEN ARAÇ ÇUBUĞU (GEMİ VE UÇAK RADAR FİLTRELERİ) -->
+  <div class="floating-toolbar hidden" id="radarToolbar"></div>
+
+  <!-- SAĞ PANEL (OLAY / GOOD NEWS / GEMİ / UÇAK TELEMETRİ) -->
+  <aside class="right-panel hidden" id="rightPanel">
+    <div class="right-header">
+      <div class="right-title" id="rightPanelTitle">DETAY PANELİ</div>
+      <button class="close-btn" id="closeRightPanel" title="Kapat">&times;</button>
+    </div>
+    <div class="right-body" id="rightPanelBody"></div>
+  </aside>
+
+  <!-- ALT LEJANT -->
+  <div class="legend-bar hidden" id="radarLegend"></div>
+
+  <!-- KATMAN BİLGİ MODALI -->
+  <div class="modal-backdrop hidden" id="infoModal">
+    <div class="modal-box">
+      <div class="modal-title" id="infoModalTitle">Katman Bilgisi</div>
+      <div class="modal-desc" id="infoModalDesc"></div>
+      <button class="btn btn-primary" style="width:100%" id="closeInfoModal">Anladım</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. HARİTA KURULUMU (Esri World Dark Gray Base + preferCanvas: true)
+    // =========================================================================
+    const map = L.map('map', {
+      center: [34.5, 29.0],
+      zoom: 4,
+      minZoom: 2,
+      maxZoom: 18,
+      preferCanvas: true,
+      worldCopyJump: true,
+      zoomControl: false
+    });
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Esri, HERE, Garmin, OpenStreetMap',
+        maxZoom: 16
+      }
+    ).addTo(map);
+
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 16,
+        opacity: 0.72
+      }
+    ).addTo(map);
+
+    const canvasRenderer = L.canvas({ padding: 0.5 });
+
+    // =========================================================================
+    // 2. KÜRESEL DURUM YÖNETİMİ
+    // =========================================================================
+    let currentTab = 'main';
+    const layerGroups = {};
+    const layerCache = {};
+    const activeLayers = new Set(['hotspots', 'conflicts', 'earthquakes', 'chokepoints']);
+
+    let goodNewsData = [];
+    let allShips = [];
+    let filteredShips = [];
+    let selectedShip = null;
+
+    let allFlights = [];
+    let filteredFlights = [];
+    let selectedFlight = null;
+
+    let radarTimer = null;
+
+    // =========================================================================
+    // 3. ANA MENÜ KATMAN TANIMLARI (Havacılık ve Gemi Hariç Tüm Katmanlar)
+    // =========================================================================
+    const LAYER_DEFS = [
+      {
+        id: 'hotspots',
+        name: 'İstihbarat Sıcak Noktaları',
+        color: '#ff9f1c',
+        defaultOn: true,
+        info: 'GDELT Geo 2.0 küresel medya taraması üzerinden jeopolitik gerilim, yaptırım ve kritik diplomasi noktalarını gerçek zamanlı izler.'
+      },
+      {
+        id: 'conflicts',
+        name: 'Çatışma Bölgeleri',
+        color: '#ff3b5c',
+        defaultOn: true,
+        info: 'GDELT Geo 2.0 akışından çekilen aktif çatışma, hava saldırısı ve ateşkes ihlali koordinatlarını gösterir.'
+      },
+      {
+        id: 'military',
+        name: 'Askeri Üsler',
+        color: '#f97316',
+        defaultOn: false,
+        info: 'Overpass API (OpenStreetMap) ve küresel stratejik üs veritabanından alınan yüzlerce hava, deniz ve füze savunma üssünü gösterir.'
+      },
+      {
+        id: 'nuclear',
+        name: 'Nükleer Tesisler',
+        color: '#eab308',
+        defaultOn: false,
+        info: 'Overpass API üzerinden gerçek dünya nükleer güç santrallerini ve kritik nükleer araştırma tesislerini listeler.'
+      },
+      {
+        id: 'spaceports',
+        name: 'Uzay Üsleri',
+        color: '#a855f7',
+        defaultOn: false,
+        info: 'Dünyadaki aktif yörünge fırlatma merkezleri ve uzay üslerini (Cape Canaveral, Baykonur, Kourou, Vandenberg vb.) gösterir.'
+      },
+      {
+        id: 'subsea_cables',
+        name: 'Denizaltı Kabloları',
+        color: '#06b6d4',
+        defaultOn: false,
+        info: 'Küresel internet trafiğinin %98’ini taşıyan ana denizaltı fiber optik kablo hatlarını (SEA-ME-WE, 2Africa, MAREA, MedNautilus) çizer.'
+      },
+      {
+        id: 'pipelines',
+        name: 'Boru Hatları',
+        color: '#fb7185',
+        defaultOn: false,
+        info: 'TANAP, TürkAkım, BTC, Druzhba ve Doğu-Batı stratejik petrol ve doğalgaz iletim hatlarını gösterir.'
+      },
+      {
+        id: 'ai_datacenters',
+        name: 'Yapay Zeka Veri Merkezleri',
+        color: '#38bdf8',
+        defaultOn: false,
+        info: 'Küresel hiper ölçekli yapay zeka hesaplama kümeleri ve yüksek kapasiteli bulut veri merkezi bölgelerini işaretler.'
+      },
+      {
+        id: 'protests',
+        name: 'Protestolar',
+        color: '#facc15',
+        defaultOn: false,
+        info: 'GDELT Geo 2.0 üzerinden toplumsal gösteriler, grevler ve kitlesel protesto hareketlerini izler.'
+      },
+      {
+        id: 'climate_anomalies',
+        name: 'İklim Anomalileri',
+        color: '#60a5fa',
+        defaultOn: false,
+        info: 'NASA EONET açık gözlem API’si üzerinden şiddetli fırtınalar, deniz buzu değişimleri ve aşırı iklim olaylarını çeker.'
+      },
+      {
+        id: 'cyber',
+        name: 'Siber Tehditler',
+        color: '#ec4899',
+        defaultOn: false,
+        info: 'GDELT Geo 2.0 verileriyle küresel fidye yazılımı, DDoS ve kritik altyapı siber saldırı bildirimlerini haritalar.'
+      },
+      {
+        id: 'earthquakes',
+        name: 'Doğal Olaylar / Depremler',
+        color: '#ef4444',
+        defaultOn: true,
+        info: 'USGS (ABD Jeoloji Araştırmaları Kurumu) son 24 saatlik M2.5+ canlı deprem akışı ile NASA EONET volkan/sel verilerini birleştirir.'
+      },
+      {
+        id: 'wildfires',
+        name: 'Yangınlar',
+        color: '#fb923c',
+        defaultOn: false,
+        info: 'NASA EONET uydu termal izleme sistemi üzerinden dünyadaki aktif büyük orman yangınlarını canlı gösterir.'
+      },
+      {
+        id: 'chokepoints',
+        name: 'Stratejik Su Yolları',
+        color: '#00ff88',
+        defaultOn: true,
+        info: 'İstanbul/Çanakkale Boğazları, Süveyş, Hürmüz, Malakka, Bab el-Mandeb ve Panama Kanalı gibi küresel deniz geçitlerini gösterir.'
+      },
+      {
+        id: 'economic_hubs',
+        name: 'Ekonomik Merkezler',
+        color: '#10b981',
+        defaultOn: false,
+        info: 'Dünyanın en büyük borsaları ve finans merkezlerini (Borsa İstanbul, NYSE, LSE, Frankfurt, Tokyo, HKEX, SGX) gösterir.'
+      },
+      {
+        id: 'critical_minerals',
+        name: 'Kritik Mineraller',
+        color: '#c084fc',
+        defaultOn: false,
+        info: 'Lityum, kobalt, nadir toprak elementleri, nikel ve bor gibi stratejik batarya/savunma maden havzalarını gösterir.'
+      },
+      {
+        id: 'orbital',
+        name: 'Yörünge Gözetimi',
+        color: '#e2e8f0',
+        defaultOn: false,
+        info: 'ISS, Tiangong, Hubble, Sentinel-2 ve Landsat-9 gibi kritik alçak dünya yörüngesi (LEO) uydularının anlık konum ve yer izlerini hesaplar.'
+      },
+      {
+        id: 'day_night',
+        name: 'Gündüz / Gece',
+        color: '#6366f1',
+        defaultOn: false,
+        info: 'Güncel UTC saatine ve güneş deklinasyonuna göre Dünya üzerindeki canlı güneş terminatörü (gece gölgesi) sınırını çizer.'
+      },
+      {
+        id: 'diseases',
+        name: 'Salgın Hastalıklar',
+        color: '#34d399',
+        defaultOn: false,
+        info: 'Disease.sh açık epidemiyoloji API’sinden alınan ülke bazlı aktif sağlık gözetimi ve salgın istatistiklerini haritada gösterir.'
+      }
+    ];
+
+    // =========================================================================
+    // 4. STATİK / HESAPLAMALI KÜRESEL VERİ SETLERİ
+    // =========================================================================
+    const STATIC_DATASETS = {
+      spaceports: [
+        { title: 'Kennedy Space Center / Cape Canaveral', country: 'USA', lat: 28.5729, lon: -80.6490, summary: 'NASA & SpaceX ana yörünge fırlatma kompleksi.' },
+        { title: 'Starbase Boca Chica', country: 'USA', lat: 25.9972, lon: -97.1560, summary: 'SpaceX Starship süper ağır fırlatma tesisi.' },
+        { title: 'Vandenberg Space Force Base', country: 'USA', lat: 34.7420, lon: -120.5724, summary: 'Kutup yörüngesi fırlatma ve füze test üssü.' },
+        { title: 'Guiana Space Centre (Kourou)', country: 'French Guiana', lat: 5.2360, lon: -52.7686, summary: 'ESA Ariane ve Vega ekvatoral fırlatma üssü.' },
+        { title: 'Baikonur Cosmodrome', country: 'Kazakhstan', lat: 45.9646, lon: 63.3052, summary: 'Soyuz ve insanlı uzay uçuşları kozmodromu.' },
+        { title: 'Plesetsk Cosmodrome', country: 'Russia', lat: 62.9271, lon: 40.5777, summary: 'Yüksek enlem askeri ve sivil uydu fırlatma üssü.' },
+        { title: 'Vostochny Cosmodrome', country: 'Russia', lat: 51.8844, lon: 128.3339, summary: 'Rusya Uzak Doğu modern fırlatma üssü.' },
+        { title: 'Jiuquan Satellite Launch Center', country: 'China', lat: 40.9606, lon: 100.2983, summary: 'Shenzhou insanlı uzay programı fırlatma merkezi.' },
+        { title: 'Wenchang Space Launch Site', country: 'China', lat: 19.6145, lon: 110.9511, summary: 'Uzay istasyonu modülleri ve Long March 5 üssü.' },
+        { title: 'Satish Dhawan Space Centre', country: 'India', lat: 13.7199, lon: 80.2304, summary: 'ISRO ana fırlatma merkezi (Sriharikota).' },
+        { title: 'Tanegashima Space Center', country: 'Japan', lat: 30.3910, lon: 130.9681, summary: 'JAXA H-IIA / H3 fırlatma kompleksi.' },
+        { title: 'Rocket Lab Launch Complex 1 (Mahia)', country: 'New Zealand', lat: -39.2615, lon: 177.8649, summary: 'Özel ticari küçük uydu fırlatma kompleksi.' },
+        { title: 'Andøya Spaceport', country: 'Norway', lat: 69.2943, lon: 16.0207, summary: 'Kıta Avrupası kutup yörüngesi fırlatma üssü.' }
+      ],
+      ai_datacenters: [
+        { title: 'Northern Virginia (Ashburn) Hyperscale Corridor', country: 'USA', lat: 39.0438, lon: -77.4874, summary: 'Dünyanın en yüksek veri merkezi ve AI GPU küme yoğunluğu.' },
+        { title: 'Silicon Valley / Santa Clara Compute Hub', country: 'USA', lat: 37.3541, lon: -121.9552, summary: 'OpenAI, NVIDIA ve hiper ölçekli AI eğitim merkezleri.' },
+        { title: 'Dublin Cloud & AI Region', country: 'Ireland', lat: 53.3498, lon: -6.2603, summary: 'Avrupa Birliği birincil bulut ve yapay zeka veri üssü.' },
+        { title: 'Frankfurt DE-CIX & AI Cluster', country: 'Germany', lat: 50.1109, lon: 8.6821, summary: 'Dünyanın en büyük internet değişim noktası ve finansal AI kümeleri.' },
+        { title: 'Stockholm / Luleå Green AI Compute', country: 'Sweden', lat: 65.5848, lon: 22.1567, summary: 'Hidroelektrik soğutmalı düşük karbonlu AI eğitim merkezleri.' },
+        { title: 'İstanbul & Gebze Bilişim Vadisi Veri Merkezleri', country: 'Turkey', lat: 40.7931, lon: 29.5067, summary: 'Bölgesel Tier-3/Tier-4 bulut ve yapay zeka altyapısı.' },
+        { title: 'Singapore Jurong AI & Cloud Hub', country: 'Singapore', lat: 1.3329, lon: 103.7436, summary: 'Güneydoğu Asya denizaltı kablo ve AI hesaplama merkezi.' },
+        { title: 'Tokyo Inzai Hyperscale District', country: 'Japan', lat: 35.8317, lon: 140.1458, summary: 'Asya-Pasifik yüksek yoğunluklu AI ve LLM veri bölgesi.' },
+        { title: 'NEOM Oxagon & Riyadh AI Compute Hub', country: 'Saudi Arabia', lat: 24.7136, lon: 46.6753, summary: 'Orta Doğu büyük ölçekli egemen yapay zeka altyapı yatırımı.' }
+      ],
+      chokepoints: [
+        { title: 'İstanbul Boğazı (Bosphorus)', country: 'Turkey', lat: 41.125, lon: 29.065, summary: 'Karadeniz ile Akdeniz arasındaki tek deniz çıkışı; yılda 40.000+ gemi geçişi.' },
+        { title: 'Çanakkale Boğazı (Dardanelles)', country: 'Turkey', lat: 40.145, lon: 26.355, summary: 'Türk Boğazları Sistemi güney stratejik deniz koridoru.' },
+        { title: 'Süveyş Kanalı', country: 'Egypt', lat: 30.585, lon: 32.315, summary: 'Küresel konteyner ticaretinin yaklaşık %12-15’ini taşıyan yapay su yolu.' },
+        { title: 'Bab el-Mandeb Boğazı', country: 'Yemen / Djibouti', lat: 12.583, lon: 43.333, summary: 'Kızıldeniz ile Hint Okyanusu arasındaki kritik deniz güvenliği geçidi.' },
+        { title: 'Hürmüz Boğazı', country: 'Oman / Iran', lat: 26.566, lon: 56.250, summary: 'Küresel deniz yolu petrol ve LNG ticaretinin yaklaşık %20’sinin geçtiği boğaz.' },
+        { title: 'Malakka Boğazı', country: 'Malaysia / Singapore', lat: 2.500, lon: 101.200, summary: 'Hint ve Pasifik Okyanuslarını bağlayan dünyanın en yoğun ticaret boğazı.' },
+        { title: 'Cebelitarık Boğazı', country: 'Spain / Morocco', lat: 35.966, lon: -5.483, summary: 'Akdeniz ile Atlantik Okyanusu arasındaki tek doğal deniz geçidi.' },
+        { title: 'Panama Kanalı', country: 'Panama', lat: 9.080, lon: -79.680, summary: 'Atlantik ve Pasifik arası kritik konteyner ve LNG geçiş hattı.' },
+        { title: 'Dover Boğazı (İngiliz Kanalı)', country: 'UK / France', lat: 51.033, lon: 1.483, summary: 'Kuzey Avrupa ile Atlantik arasındaki en yoğun ticari deniz geçidi.' }
+      ],
+      economic_hubs: [
+        { title: 'Borsa İstanbul (BIST)', country: 'Turkey', lat: 41.112, lon: 29.022, summary: 'Avrasya ve Doğu Akdeniz bölgesel sermaye piyasası merkezi.' },
+        { title: 'NYSE & NASDAQ (New York)', country: 'USA', lat: 40.7069, lon: -74.0113, summary: 'Küresel piyasa değeri bakımından dünyanın en büyük finans merkezi.' },
+        { title: 'London Stock Exchange (LSE)', country: 'UK', lat: 51.5145, lon: -0.0989, summary: 'Küresel döviz (FX), emtia ve Eurobond takas merkezi.' },
+        { title: 'Deutsche Börse (Frankfurt)', country: 'Germany', lat: 50.1145, lon: 8.6780, summary: 'Avrupa Merkez Bankası ve Euro Bölgesi finans başkenti.' },
+        { title: 'Zurich Financial Hub', country: 'Switzerland', lat: 47.3769, lon: 8.5417, summary: 'Küresel varlık yönetimi ve altın takas merkezi.' },
+        { title: 'Dubai DIFC', country: 'UAE', lat: 25.2116, lon: 55.2816, summary: 'MENA bölgesi finans, enerji ticareti ve lojistik merkezi.' },
+        { title: 'Tokyo Stock Exchange (TSE)', country: 'Japan', lat: 35.6824, lon: 139.7785, summary: 'Asya-Pasifik en büyük sermaye piyasalarından biri.' },
+        { title: 'Shanghai & Hong Kong Exchange', country: 'China', lat: 22.2839, lon: 114.1583, summary: 'Çin ana karası ve küresel sermaye erişim köprüsü.' },
+        { title: 'Singapore Exchange (SGX)', country: 'Singapore', lat: 1.2797, lon: 103.8505, summary: 'Asya türev ürünleri ve denizcilik finans merkezi.' }
+      ],
+      critical_minerals: [
+        { title: 'Eskişehir / Kırka & Bandırma Bor Havzası', country: 'Turkey', lat: 39.286, lon: 30.525, summary: 'Dünya bor rezervlerinin %73’üne sahip stratejik mineral bölgesi.' },
+        { title: 'Salar de Atacama Lityum Havzası', country: 'Chile', lat: -23.500, lon: -68.250, summary: 'Lityum Üçgeni - elektrikli araç bataryaları için ana kaynak.' },
+        { title: 'Katanga Kobalt & Bakır Kuşağı', country: 'DR Congo', lat: -10.715, lon: 25.466, summary: 'Küresel kobalt üretiminin %70’inden fazlasını karşılayan bölge.' },
+        { title: 'Bayan Obo Nadir Toprak Elementleri', country: 'China', lat: 41.766, lon: 109.966, summary: 'Dünyanın en büyük nadir toprak (REE) madencilik kompleksi.' },
+        { title: 'Pilbara Demir & Lityum Havzası', country: 'Australia', lat: -22.350, lon: 118.550, summary: 'Spodumen lityum ve yüksek tenörlü demir cevheri bölgesi.' },
+        { title: 'Sulawesi Nikel Kuşağı', country: 'Indonesia', lat: -2.550, lon: 121.350, summary: 'Batarya sınıfı nikel rafinasyon ve madencilik merkezi.' },
+        { title: 'Kiruna Demir & Nadir Toprak Yatağı', country: 'Sweden', lat: 67.855, lon: 20.225, summary: 'Avrupa’nın en büyük tespit edilmiş nadir toprak oksit yatağı.' }
+      ],
+      subsea_cables: [
+        { title: 'SEA-ME-WE 5 Denizaltı Kablo Sistemi', coords: [[1.28, 103.85], [6.9, 79.8], [12.8, 45.0], [30.0, 32.5], [37.5, 15.1], [43.3, 5.3]] },
+        { title: '2Africa Kıtalararası Fiber Hattı', coords: [[50.8, -4.5], [38.7, -9.1], [14.7, -17.4], [-33.9, 18.4], [-4.0, 39.6], [11.5, 43.1], [31.2, 29.9], [44.4, 8.9]] },
+        { title: 'MAREA Trans-Atlantik Yüksek Kapasite Kablosu', coords: [[36.85, -75.97], [43.38, -2.98]] },
+        { title: 'MedNautilus Doğu Akdeniz Fiber Ağı', coords: [[37.5, 15.1], [37.98, 23.72], [41.0, 28.97], [32.08, 34.78], [34.67, 33.04]] },
+        { title: 'FASTER Trans-Pasifik Fiber Sistemi', coords: [[43.36, -124.21], [35.15, 140.31], [25.03, 121.56]] }
+      ],
+      pipelines: [
+        { title: 'TANAP (Trans-Anadolu Doğalgaz Boru Hattı)', coords: [[41.58, 42.98], [39.9, 41.27], [39.75, 37.0], [39.77, 30.52], [40.92, 26.38]] },
+        { title: 'Bakü-Tiflis-Ceyhan (BTC) Petrol Boru Hattı', coords: [[40.21, 49.49], [41.69, 44.8], [39.9, 41.27], [37.01, 35.92]] },
+        { title: 'TürkAkım (TurkStream) Doğalgaz Hattı', coords: [[44.88, 37.31], [41.6, 28.12]] },
+        { title: 'Druzhba Petrol Boru Hattı', coords: [[53.2, 50.1], [52.4, 31.0], [52.1, 21.0], [51.3, 12.3]] },
+        { title: 'Doğu-Batı (East-West) Petroline', coords: [[25.9, 49.6], [24.7, 46.7], [24.08, 38.06]] },
+        { title: 'Keystone Petrol Boru Hattı', coords: [[52.6, -111.2], [46.8, -100.7], [40.1, -96.5], [29.8, -93.9]] }
+      ]
+    };
+
+    // =========================================================================
+    // 5. SAAT GÜNCELLEMESİ & BİLGİ MODALI
+    // =========================================================================
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('utcClock').textContent =
+        now.toISOString().slice(11, 19) + ' UTC';
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function showInfoModal(title, desc) {
+      document.getElementById('infoModalTitle').textContent = title;
+      document.getElementById('infoModalDesc').textContent = desc;
+      document.getElementById('infoModal').classList.remove('hidden');
+    }
+
+    document.getElementById('closeInfoModal').addEventListener('click', () => {
+      document.getElementById('infoModal').classList.add('hidden');
+    });
+
+    document.getElementById('closeRightPanel').addEventListener('click', () => {
+      document.getElementById('rightPanel').classList.add('hidden');
+      if (selectedShip) {
+        selectedShip = null;
+        shipCanvasLayer.redraw();
+      }
+      if (selectedFlight) {
+        selectedFlight = null;
+        flightCanvasLayer.redraw();
+      }
+    });
+
+    // =========================================================================
+    // 6. SOL PANEL RENDER VE ARAMA (ANA MENÜ)
+    // =========================================================================
+    function renderLayerList(filterText = '') {
+      const listEl = document.getElementById('layersList');
+      listEl.innerHTML = '';
+      const q = filterText.trim().toLowerCase();
+
+      LAYER_DEFS.forEach((layer) => {
+        if (q && !layer.name.toLowerCase().includes(q)) return;
+
+        const checked = activeLayers.has(layer.id);
+        const countVal = layerCache[layer.id]?.length ?? '-';
+
+        const row = document.createElement('div');
+        row.className = 'layer-item';
+        row.innerHTML = `
+          <label class="layer-label">
+            <input type="checkbox" class="layer-checkbox" data-layer="${layer.id}" ${checked ? 'checked' : ''} />
+            <span class="layer-dot" style="background:${layer.color}; box-shadow:0 0 6px ${layer.color};"></span>
+            <span>${layer.name}</span>
+          </label>
+          <div class="layer-right">
+            <span class="layer-cnt" id="cnt-${layer.id}">${countVal}</span>
+            <button class="info-btn" type="button" title="Katman Bilgisi">i</button>
+          </div>
+        `;
+
+        row.querySelector('.layer-checkbox').addEventListener('change', (e) => {
+          toggleMainLayer(layer.id, e.target.checked);
+        });
+
+        row.querySelector('.info-btn').addEventListener('click', () => {
+          showInfoModal(layer.name, layer.info);
+        });
+
+        listEl.appendChild(row);
+      });
+
+      document.getElementById('activeLayerCount').textContent = `${activeLayers.size} Aktif`;
+    }
+
+    document.getElementById('layerSearchInput').addEventListener('input', (e) => {
+      renderLayerList(e.target.value);
+    });
+
+    document.getElementById('btnClearLayers').addEventListener('click', () => {
+      activeLayers.clear();
+      Object.values(layerGroups).forEach((g) => map.removeLayer(g));
+      renderLayerList(document.getElementById('layerSearchInput').value);
+      updateCounterPill();
+    });
+
+    // =========================================================================
+    // 7. ANA MENÜ VERİ ÇEKME & HARİTA ÇİZİMİ
+    // =========================================================================
+    async function loadLayerData(layerId) {
+      if (layerCache[layerId] && layerId !== 'day_night' && layerId !== 'orbital') {
+        return layerCache[layerId];
+      }
+
+      if (['hotspots', 'conflicts', 'military', 'nuclear', 'protests', 'cyber'].includes(layerId)) {
+        const res = await fetch(`/api/intel?type=${layerId}`);
+        const json = await res.json();
+        layerCache[layerId] = json.items || [];
+        return layerCache[layerId];
+      }
+
+      if (layerId === 'earthquakes') {
+        const items = [];
+        try {
+          const eqRes = await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson');
+          const eqJson = await eqRes.json();
+          for (const f of eqJson.features || []) {
+            const c = f.geometry?.coordinates;
+            const p = f.properties || {};
+            if (!c || c.length < 2) continue;
+            items.push({
+              title: p.title || 'Deprem',
+              lat: c[1],
+              lon: c[0],
+              country: p.place || 'USGS',
+              category: `M${(p.mag || 0).toFixed(1)} Deprem`,
+              severity: p.mag >= 5.5 ? 'Kritik' : p.mag >= 4.2 ? 'Yüksek' : 'Orta',
+              summary: `Büyüklük: M${p.mag}, Derinlik: ${(c[2] || 0).toFixed(1)} km`,
+              mag: p.mag || 3
+            });
+          }
+        } catch {}
+
+        try {
+          const eoRes = await fetch('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=40');
+          const eoJson = await eoRes.json();
+          for (const ev of eoJson.events || []) {
+            const cat = ev.categories?.[0]?.id;
+            if (cat === 'volcanoes' || cat === 'floods' || cat === 'earthquakes') {
+              const g = ev.geometry?.[ev.geometry.length - 1];
+              if (g?.coordinates?.length >= 2) {
+                items.push({
+                  title: ev.title,
+                  lat: g.coordinates[1],
+                  lon: g.coordinates[0],
+                  country: 'NASA EONET',
+                  category: ev.categories?.[0]?.title || 'Doğal Olay',
+                  severity: 'Yüksek',
+                  summary: `NASA EONET canlı uydu gözlemi (${g.date || ''}).`
+                });
+              }
+            }
+          }
+        } catch {}
+
+        layerCache[layerId] = items;
+        return items;
+      }
+
+      if (layerId === 'wildfires' || layerId === 'climate_anomalies') {
+        const items = [];
+        try {
+          const url =
+            layerId === 'wildfires'
+              ? 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=wildfires&limit=90'
+              : 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=90';
+          const res = await fetch(url);
+          const json = await res.json();
+          for (const ev of json.events || []) {
+            const cat = ev.categories?.[0]?.id;
+            if (layerId === 'climate_anomalies' && !['severeStorms', 'seaLakeIce', 'drought', 'tempExtremes'].includes(cat)) {
+              continue;
+            }
+            const g = ev.geometry?.[ev.geometry.length - 1];
+            if (g?.coordinates?.length >= 2 && typeof g.coordinates[0] === 'number') {
+              items.push({
+                title: ev.title,
+                lat: g.coordinates[1],
+                lon: g.coordinates[0],
+                country: 'NASA EONET',
+                category: ev.categories?.[0]?.title || 'EONET',
+                severity: 'Yüksek',
+                summary: `NASA Dünya Gözlemevi canlı doğa/iklim olayı (${(g.date || '').slice(0, 10)}).`
+              });
+            }
+          }
+        } catch {}
+        layerCache[layerId] = items;
+        return items;
+      }
+
+      if (layerId === 'diseases') {
+        const items = [];
+        try {
+          const res = await fetch('https://disease.sh/v3/covid-19/countries?sort=active');
+          const arr = await res.json();
+          for (const c of (Array.isArray(arr) ? arr.slice(0, 65) : [])) {
+            if (!c.countryInfo?.lat || !c.countryInfo?.long) continue;
+            items.push({
+              title: `${c.country} Epidemiyolojik İzleme`,
+              lat: c.countryInfo.lat,
+              lon: c.countryInfo.long,
+              country: c.country,
+              category: 'Salgın Gözetimi (Disease.sh)',
+              severity: c.active > 50000 ? 'Yüksek' : 'İzleme',
+              summary: `Aktif Kayıt: ${Number(c.active).toLocaleString('tr-TR')} | Kritik: ${Number(c.critical).toLocaleString('tr-TR')} | Test: ${Number(c.tests).toLocaleString('tr-TR')}`
+            });
+          }
+        } catch {}
+        layerCache[layerId] = items;
+        return items;
+      }
+
+      if (layerId === 'orbital') {
+        const t = Date.now() / 1000;
+        const sats = [
+          { name: 'ISS (ZARYA)', inc: 51.6, period: 5560, phase: 0.2, alt: '418 km' },
+          { name: 'TIANGONG (CSS)', inc: 41.5, period: 5500, phase: 1.9, alt: '392 km' },
+          { name: 'HUBBLE SPACE TELESCOPE', inc: 28.5, period: 5720, phase: 3.4, alt: '535 km' },
+          { name: 'SENTINEL-2A (ESA)', inc: 98.6, period: 6040, phase: 0.9, alt: '786 km' },
+          { name: 'LANDSAT-9 (NASA/USGS)', inc: 98.2, period: 5940, phase: 4.1, alt: '705 km' },
+          { name: 'NOAA-21 POLAR SAT', inc: 98.7, period: 6080, phase: 2.5, alt: '824 km' }
+        ];
+        const items = sats.map((s) => {
+          const theta = ((t / s.period) * 2 * Math.PI + s.phase) % (2 * Math.PI);
+          const lat = Math.sin(theta) * Math.min(82, s.inc > 90 ? 180 - s.inc : s.inc);
+          const earthRot = (t / 86400) * 360;
+          let lon = ((theta * 180) / Math.PI - earthRot + 540) % 360 - 180;
+          return {
+            title: s.name,
+            lat: Number(lat.toFixed(3)),
+            lon: Number(lon.toFixed(3)),
+            country: 'LEO Yörünge',
+            category: 'Uydu Telemetrisi',
+            severity: 'Yörünge',
+            summary: `İrtifa: ${s.alt} | Eğim: ${s.inc}° | Anlık yer izi (Ground Track).`,
+            orbitSpec: s
+          };
+        });
+        layerCache[layerId] = items;
+        return items;
+      }
+
+      if (layerId === 'day_night') {
+        layerCache[layerId] = [{ title: 'Solar Terminator' }];
+        return layerCache[layerId];
+      }
+
+      layerCache[layerId] = STATIC_DATASETS[layerId] || [];
+      return layerCache[layerId];
+    }
+
+    function buildDayNightPolygon() {
+      const now = new Date();
+      const start = new Date(Date.UTC(now.getUTCFullYear(), 0, 0));
+      const dayOfYear = Math.floor((now - start) / 86400000);
+      const decl = -23.44 * Math.cos(((2 * Math.PI) / 365) * (dayOfYear + 10));
+      const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+      const subsolarLon = (12 - utcHours) * 15;
+      const declRad = (decl * Math.PI) / 180;
+
+      const coords = [];
+      for (let lon = -180; lon <= 180; lon += 4) {
+        const ha = ((lon - subsolarLon) * Math.PI) / 180;
+        const lat = (Math.atan(-Math.cos(ha) / Math.tan(declRad)) * 180) / Math.PI;
+        coords.push([lat, lon]);
+      }
+      const nightPole = decl >= 0 ? -89.5 : 89.5;
+      coords.push([nightPole, 180]);
+      coords.push([nightPole, -180]);
+      return coords;
+    }
+
+    async function renderMainLayer(layerId) {
+      const def = LAYER_DEFS.find((l) => l.id === layerId);
+      if (!def) return;
+
+      if (layerGroups[layerId]) {
+        map.removeLayer(layerGroups[layerId]);
+      }
+
+      const group = L.layerGroup();
+      layerGroups[layerId] = group;
+
+      const items = await loadLayerData(layerId);
+      const cntEl = document.getElementById(`cnt-${layerId}`);
+      if (cntEl) cntEl.textContent = items.length;
+
+      if (layerId === 'day_night') {
+        L.polygon(buildDayNightPolygon(), {
+          color: '#4f46e5',
+          weight: 1,
+          fillColor: '#02040a',
+          fillOpacity: 0.45,
+          interactive: false,
+          renderer: canvasRenderer
+        }).addTo(group);
+        if (activeLayers.has(layerId) && currentTab === 'main') group.addTo(map);
+        updateCounterPill();
+        return;
+      }
+
+      if (layerId === 'subsea_cables' || layerId === 'pipelines') {
+        items.forEach((line) => {
+          const poly = L.polyline(line.coords, {
+            color: def.color,
+            weight: layerId === 'pipelines' ? 2.6 : 2,
+            opacity: 0.82,
+            dashArray: layerId === 'pipelines' ? '6, 4' : null,
+            renderer: canvasRenderer
+          });
+          poly.on('click', () => {
+            openEventPanel({
+              title: line.title,
+              layer: def.name,
+              category: def.name,
+              country: 'Kıtalararası Altyapı',
+              severity: 'Stratejik Altyapı',
+              lat: line.coords[0][0],
+              lon: line.coords[0][1],
+              summary: `${line.title} kritik iletişim/enerji nakil hattı.`
+            });
+          });
+          poly.addTo(group);
+        });
+        if (activeLayers.has(layerId) && currentTab === 'main') group.addTo(map);
+        updateCounterPill();
+        return;
+      }
+
+      items.forEach((item) => {
+        if (typeof item.lat !== 'number' || typeof item.lon !== 'number') return;
+
+        if (layerId === 'orbital' && item.orbitSpec) {
+          const s = item.orbitSpec;
+          const track = [];
+          const tNow = Date.now() / 1000;
+          for (let dt = -2400; dt <= 2400; dt += 120) {
+            const tt = tNow + dt;
+            const th = ((tt / s.period) * 2 * Math.PI + s.phase) % (2 * Math.PI);
+            const lt = Math.sin(th) * Math.min(82, s.inc > 90 ? 180 - s.inc : s.inc);
+            const ln = ((th * 180) / Math.PI - (tt / 86400) * 360 + 540) % 360 - 180;
+            track.push([lt, ln]);
+          }
+          L.polyline(track, {
+            color: '#94a3b8',
+            weight: 1,
+            dashArray: '3, 5',
+            opacity: 0.55,
+            renderer: canvasRenderer
+          }).addTo(group);
+        }
+
+        const radius =
+          layerId === 'earthquakes'
+            ? Math.max(4, Math.min(13, (item.mag || 3) * 1.9))
+            : layerId === 'chokepoints'
+            ? 7
+            : 5;
+
+        const marker = L.circleMarker([item.lat, item.lon], {
+          radius,
+          color: def.color,
+          weight: 1.4,
+          fillColor: def.color,
+          fillOpacity: 0.45,
+          renderer: canvasRenderer
+        });
+
+        marker.bindTooltip(`<b>${escapeHtml(item.title)}</b><br><span style="color:#94a3b8">${escapeHtml(def.name)}</span>`, {
+          direction: 'top'
+        });
+
+        marker.on('click', () => {
+          openEventPanel({ ...item, layer: def.name });
+        });
+
+        marker.addTo(group);
+      });
+
+      if (activeLayers.has(layerId) && currentTab === 'main') {
+        group.addTo(map);
+      }
+      updateCounterPill();
+    }
+
+    async function toggleMainLayer(layerId, isOn) {
+      if (isOn) {
+        activeLayers.add(layerId);
+        await renderMainLayer(layerId);
+      } else {
+        activeLayers.delete(layerId);
+        if (layerGroups[layerId]) {
+          map.removeLayer(layerGroups[layerId]);
+        }
+      }
+      document.getElementById('activeLayerCount').textContent = `${activeLayers.size} Aktif`;
+      updateCounterPill();
+    }
+
+    function updateCounterPill() {
+      const pill = document.getElementById('liveCounterPill');
+      if (currentTab === 'main') {
+        let total = 0;
+        activeLayers.forEach((id) => {
+          total += layerCache[id]?.length || 0;
+        });
+        pill.textContent = `AKTİF KATMAN: ${activeLayers.size} (${total} NOKTA)`;
+      } else if (currentTab === 'goodnews') {
+        pill.textContent = `GOOD NEWS: ${goodNewsData.length} GELİŞME`;
+      } else if (currentTab === 'ships') {
+        pill.textContent = `DENİZ RADARI: ${filteredShips.length} GEMİ`;
+      } else if (currentTab === 'flights') {
+        pill.textContent = `HAVA RADARI: ${filteredFlights.length} UÇAK`;
+      }
+    }
+
+    // =========================================================================
+    // 8. SAĞ PANEL: OLAY & GROQ AI ANALİZİ + GEMİNİ BRİFİNG
+    // =========================================================================
+    function openEventPanel(ev, isGoodNews = false) {
+      const panel = document.getElementById('rightPanel');
+      const titleEl = document.getElementById('rightPanelTitle');
+      const bodyEl = document.getElementById('rightPanelBody');
+
+      titleEl.innerHTML = isGoodNews
+        ? '☀️ İYİ HABER DETAYI'
+        : '📡 İSTİHBARAT OLAY ANALİZİ';
+
+      bodyEl.innerHTML = `
+        <div class="telemetry-hero" style="border-color:${isGoodNews ? 'rgba(0,255,136,0.4)' : 'rgba(255,159,28,0.4)'}">
+          <div>
+            <div style="font-size:14.5px; font-weight:700; color:#fff; line-height:1.35;">${escapeHtml(ev.title)}</div>
+            <div class="hero-sub" style="margin-top:5px;">${escapeHtml(ev.layer || ev.category || 'İstihbarat')} • ${escapeHtml(ev.country || 'Küresel')}</div>
+          </div>
+        </div>
+        <div class="telemetry-grid">
+          <div class="tele-card">
+            <div class="tele-label">Şiddet / Durum</div>
+            <div class="tele-val">${escapeHtml(ev.severity || 'İzleniyor')}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Koordinatlar</div>
+            <div class="tele-val">${Number(ev.lat).toFixed(3)}, ${Number(ev.lon).toFixed(3)}</div>
+          </div>
+        </div>
+        <div class="tele-card">
+          <div class="tele-label">Özet Bilgi</div>
+          <div style="font-size:12.5px; line-height:1.55; color:#cbd5e1;">${escapeHtml(ev.summary || 'Detaylı saha özeti bekleniyor.')}</div>
+        </div>
+        <button class="btn btn-ai" id="btnGroqAnalyzeEvent">
+          🤖 Groq AI ile Olay Analizi (GPT-OSS-120B)
+        </button>
+        <div id="groqEventResult"></div>
+      `;
+
+      panel.classList.remove('hidden');
+
+      document.getElementById('btnGroqAnalyzeEvent').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const out = document.getElementById('groqEventResult');
+        btn.disabled = true;
+        btn.textContent = '⏳ Groq AI analiz ediyor...';
+        out.innerHTML = '<div class="ai-output-box">İstihbarat modeli çalıştırılıyor...</div>';
+        try {
+          const r = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'event', data: ev })
+          });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error || 'Analiz başarısız');
+          out.innerHTML = `<div class="ai-output-box">${escapeHtml(j.analysis)}</div>`;
+        } catch (err) {
+          out.innerHTML = `<div class="alert-banner">⚠️ ${escapeHtml(err.message)}</div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🤖 Groq AI ile Olay Analizi';
+        }
+      });
+    }
+
+    async function runGeminiBriefing(mode) {
+      const panel = document.getElementById('rightPanel');
+      const titleEl = document.getElementById('rightPanelTitle');
+      const bodyEl = document.getElementById('rightPanelBody');
+
+      titleEl.textContent = mode === 'goodnews' ? '☀️ GEMİNİ İYİ HABERLER ÖZETİ' : '✨ GEMİNİ KÜRESEL BRİFİNG';
+      panel.classList.remove('hidden');
+
+      const activeNames = Array.from(activeLayers).map(
+        (id) => LAYER_DEFS.find((l) => l.id === id)?.name || id
+      );
+      const sampleEvents = [];
+      activeLayers.forEach((id) => {
+        (layerCache[id] || []).slice(0, 4).forEach((ev) => {
+          sampleEvents.push({ ...ev, layer: id });
+        });
+      });
+
+      const targetId = mode === 'goodnews' ? 'goodNewsGeminiBox' : null;
+      if (!targetId) {
+        bodyEl.innerHTML = '<div class="ai-output-box">✨ Gemini AI küresel istihbarat brifingi hazırlanıyor...</div>';
+      } else {
+        const box = document.getElementById(targetId);
+        if (box) box.innerHTML = '<div class="ai-output-box">✨ Gemini AI günün iyi haberlerini derliyor...</div>';
+      }
+
+      try {
+        const res = await fetch('/api/personalize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode,
+            layers: activeNames,
+            events: sampleEvents,
+            goodNewsList: goodNewsData
+          })
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'Gemini yanıt vermedi');
+
+        const html = `<div class="ai-output-box" style="border-color:rgba(0,255,136,0.35)">${escapeHtml(json.briefing)}</div>`;
+        if (targetId && document.getElementById(targetId)) {
+          document.getElementById(targetId).innerHTML = html;
+        } else {
+          bodyEl.innerHTML = html;
+        }
+      } catch (err) {
+        const errHtml = `<div class="alert-banner">⚠️ ${escapeHtml(err.message)}</div>`;
+        if (targetId && document.getElementById(targetId)) {
+          document.getElementById(targetId).innerHTML = errHtml;
+        } else {
+          bodyEl.innerHTML = errHtml;
+        }
+      }
+    }
+
+    document.getElementById('btnGeminiBrief').addEventListener('click', () => runGeminiBriefing('intel'));
+
+    // =========================================================================
+    // 9. GOOD NEWS SEKMESİ
+    // =========================================================================
+    const goodNewsLayerGroup = L.layerGroup();
+
+    async function activateGoodNewsTab() {
+      goodNewsLayerGroup.clearLayers();
+      goodNewsLayerGroup.addTo(map);
+
+      const panel = document.getElementById('rightPanel');
+      const titleEl = document.getElementById('rightPanelTitle');
+      const bodyEl = document.getElementById('rightPanelBody');
+      titleEl.textContent = '☀️ GOOD NEWS // OLUMLU GELİŞMELER';
+      panel.classList.remove('hidden');
+
+      bodyEl.innerHTML = `
+        <button class="btn btn-primary" id="btnGoodNewsGemini" style="width:100%">
+          ✨ Gemini AI ile Günün İyi Haberleri Özeti
+        </button>
+        <div id="goodNewsGeminiBox"></div>
+        <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.6px; margin-top:4px;">
+          Dünyadan Olumlu Bilim, Ekoloji &amp; İnsani Gelişmeler
+        </div>
+        <div id="goodNewsList" style="display:flex; flex-direction:column; gap:8px;">Yükleniyor...</div>
+      `;
+
+      document.getElementById('btnGoodNewsGemini').addEventListener('click', () => {
+        runGeminiBriefing('goodnews');
+      });
+
+      try {
+        const res = await fetch('/api/intel?type=goodnews');
+        const json = await res.json();
+        goodNewsData = json.items || [];
+        updateCounterPill();
+
+        const listEl = document.getElementById('goodNewsList');
+        listEl.innerHTML = '';
+
+        goodNewsData.forEach((item) => {
+          if (typeof item.lat === 'number' && typeof item.lon === 'number') {
+            const m = L.circleMarker([item.lat, item.lon], {
+              radius: 7,
+              color: '#00ff88',
+              weight: 2,
+              fillColor: '#facc15',
+              fillOpacity: 0.72,
+              renderer: canvasRenderer
+            });
+            m.bindTooltip(`☀️ <b>${escapeHtml(item.title)}</b>`);
+            m.on('click', () => openEventPanel(item, true));
+            m.addTo(goodNewsLayerGroup);
+          }
+
+          const card = document.createElement('div');
+          card.className = 'news-card';
+          card.innerHTML = `
+            <div class="news-cat">☀️ ${escapeHtml(item.category || 'İlerleme')} • ${escapeHtml(item.country || 'Dünya')}</div>
+            <div class="news-title">${escapeHtml(item.title)}</div>
+            <div class="news-meta">${escapeHtml((item.summary || '').slice(0, 110))}</div>
+          `;
+          card.addEventListener('click', () => {
+            if (typeof item.lat === 'number') {
+              map.flyTo([item.lat, item.lon], 5, { duration: 0.8 });
+            }
+            openEventPanel(item, true);
+          });
+          listEl.appendChild(card);
+        });
+      } catch (err) {
+        document.getElementById('goodNewsList').innerHTML =
+          `<div class="alert-banner">Veri yüklenemedi: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    // =========================================================================
+    // 10. YÜKSEK PERFORMANSLI CANVAS OVERLAY KATMANI (3.000 - 5.000+ GEMİ / UÇAK)
+    // =========================================================================
+    const HighPerfRadarCanvas = L.Layer.extend({
+      initialize: function (options) {
+        this.mode = options.mode; // 'ships' | 'flights'
+        this.screenPoints = [];
+        this._rafId = null;
+      },
+
+      onAdd: function (mapInstance) {
+        this._map = mapInstance;
+        const size = mapInstance.getSize();
+        this._canvas = L.DomUtil.create('canvas', 'leaflet-radar-canvas');
+        this._canvas.width = size.x;
+        this._canvas.height = size.y;
+        this._canvas.style.position = 'absolute';
+        this._canvas.style.top = '0';
+        this._canvas.style.left = '0';
+        this._canvas.style.pointerEvents = 'auto';
+        this._canvas.style.zIndex = '450';
+
+        mapInstance.getPanes().overlayPane.appendChild(this._canvas);
+        this._scheduleReset = () => {
+          if (this._rafId) return;
+          this._rafId = requestAnimationFrame(() => {
+            this._rafId = null;
+            this._reset();
+          });
+        };
+
+        mapInstance.on('move zoomend resize', this._scheduleReset, this);
+
+        this._onClick = this._handleClick.bind(this);
+        this._onMove = this._handleMouseMove.bind(this);
+        this._canvas.addEventListener('click', this._onClick);
+        this._canvas.addEventListener('mousemove', this._onMove);
+
+        this._reset();
+      },
+
+      onRemove: function (mapInstance) {
+        mapInstance.off('move zoomend resize', this._scheduleReset, this);
+        if (this._rafId) {
+          cancelAnimationFrame(this._rafId);
+          this._rafId = null;
+        }
+        if (this._canvas) {
+          this._canvas.removeEventListener('click', this._onClick);
+          this._canvas.removeEventListener('mousemove', this._onMove);
+          L.DomUtil.remove(this._canvas);
+        }
+      },
+
+      _reset: function () {
+        if (!this._map || !this._canvas) return;
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        const size = this._map.getSize();
+        if (this._canvas.width !== size.x || this._canvas.height !== size.y) {
+          this._canvas.width = size.x;
+          this._canvas.height = size.y;
+        }
+        this.redraw();
+      },
+
+      _handleMouseMove: function (e) {
+        const rect = this._canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const hit = this._findNearest(x, y, 11);
+        this._canvas.style.cursor = hit ? 'pointer' : 'grab';
+      },
+
+      _handleClick: function (e) {
+        const rect = this._canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const hit = this._findNearest(x, y, 14);
+        if (hit) {
+          L.DomEvent.stopPropagation(e);
+          if (this.mode === 'ships') {
+            selectedShip = hit;
+            openShipTelemetry(hit);
+          } else {
+            selectedFlight = hit;
+            openFlightTelemetry(hit);
+          }
+          this.redraw();
+        }
+      },
+
+      _findNearest: function (x, y, maxDist) {
+        let best = null;
+        let bestD2 = maxDist * maxDist;
+        for (let i = 0; i < this.screenPoints.length; i++) {
+          const p = this.screenPoints[i];
+          const dx = p.x - x;
+          const dy = p.y - y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            best = p.item;
+          }
+        }
+        return best;
+      },
+
+      redraw: function () {
+        if (!this._map || !this._canvas) return;
+        const ctx = this._canvas.getContext('2d');
+        const w = this._canvas.width;
+        const h = this._canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        this.screenPoints = [];
+
+        const zoom = this._map.getZoom();
+        const scale = zoom >= 8 ? 1.35 : zoom >= 5 ? 1.05 : 0.8;
+
+        if (this.mode === 'ships') {
+          for (let i = 0; i < filteredShips.length; i++) {
+            const s = filteredShips[i];
+            const pt = this._map.latLngToContainerPoint([s.lat, s.lon]);
+            if (pt.x < -15 || pt.y < -15 || pt.x > w + 15 || pt.y > h + 15) continue;
+
+            this.screenPoints.push({ x: pt.x, y: pt.y, item: s });
+            const color = getShipColor(s.type);
+            const isSel = selectedShip && selectedShip.mmsi === s.mmsi;
+            const angle = (((s.heading ?? s.cog ?? 0) * Math.PI) / 180);
+
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(angle);
+
+            if (isSel) {
+              ctx.beginPath();
+              ctx.arc(0, 0, 12, 0, Math.PI * 2);
+              ctx.strokeStyle = '#00ff88';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            const len = 7.5 * scale;
+            const wid = 3.2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(0, -len);
+            ctx.lineTo(wid, -len * 0.2);
+            ctx.lineTo(wid, len * 0.75);
+            ctx.lineTo(-wid, len * 0.75);
+            ctx.lineTo(-wid, -len * 0.2);
+            ctx.closePath();
+
+            ctx.fillStyle = color;
+            ctx.fill();
+            if (zoom >= 6 || isSel) {
+              ctx.strokeStyle = '#05080d';
+              ctx.lineWidth = 0.8;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        } else if (this.mode === 'flights') {
+          for (let i = 0; i < filteredFlights.length; i++) {
+            const f = filteredFlights[i];
+            const pt = this._map.latLngToContainerPoint([f[4], f[3]]);
+            if (pt.x < -15 || pt.y < -15 || pt.x > w + 15 || pt.y > h + 15) continue;
+
+            this.screenPoints.push({ x: pt.x, y: pt.y, item: f });
+            const baroAlt = f[5];
+            const squawk = f[10];
+            const isEmergency = squawk === '7700' || squawk === '7600' || squawk === '7500';
+            const color = isEmergency ? '#ff3b5c' : getFlightColor(baroAlt);
+            const isSel = selectedFlight && selectedFlight[0] === f[0];
+            const angle = (((f[7] || 0) * Math.PI) / 180);
+
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(angle);
+
+            if (isEmergency || isSel) {
+              ctx.beginPath();
+              ctx.arc(0, 0, isSel ? 13 : 10, 0, Math.PI * 2);
+              ctx.strokeStyle = isEmergency ? '#ff3b5c' : '#00ff88';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            const r = 6.5 * scale;
+            ctx.beginPath();
+            ctx.moveTo(0, -r);
+            ctx.lineTo(r * 0.22, -r * 0.25);
+            ctx.lineTo(r * 0.95, r * 0.15);
+            ctx.lineTo(r * 0.95, r * 0.35);
+            ctx.lineTo(r * 0.2, r * 0.18);
+            ctx.lineTo(r * 0.16, r * 0.72);
+            ctx.lineTo(r * 0.48, r * 0.95);
+            ctx.lineTo(0, r * 0.82);
+            ctx.lineTo(-r * 0.48, r * 0.95);
+            ctx.lineTo(-r * 0.16, r * 0.72);
+            ctx.lineTo(-r * 0.2, r * 0.18);
+            ctx.lineTo(-r * 0.95, r * 0.35);
+            ctx.lineTo(-r * 0.95, r * 0.15);
+            ctx.lineTo(-r * 0.22, -r * 0.25);
+            ctx.closePath();
+
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    });
+
+    const shipCanvasLayer = new HighPerfRadarCanvas({ mode: 'ships' });
+    const flightCanvasLayer = new HighPerfRadarCanvas({ mode: 'flights' });
+
+    function getShipColor(type) {
+      const mapColors = {
+        Container: '#22d3ee',
+        Tanker: '#ff5268',
+        'LNG Carrier': '#f97316',
+        'Bulk Carrier': '#eab308',
+        Cargo: '#38bdf8',
+        Passenger: '#00ff88',
+        'Naval/Patrol': '#c084fc',
+        'Tug/Supply': '#94a3b8',
+        Fishing: '#a3e635'
+      };
+      return mapColors[type] || '#38bdf8';
+    }
+
+    function getFlightColor(altMeters) {
+      if (altMeters == null || altMeters < 300) return '#94a3b8';
+      if (altMeters < 3000) return '#00ff88';
+      if (altMeters < 7500) return '#38bdf8';
+      if (altMeters < 10500) return '#facc15';
+      return '#f472b6';
+    }
+
+    // =========================================================================
+    // 11. 🚢 GEMİ SEKMESİ VE DENİZ RADARI PANELİ
+    // =========================================================================
+    async function activateShipsTab() {
+      const toolbar = document.getElementById('radarToolbar');
+      const legend = document.getElementById('radarLegend');
+      toolbar.classList.remove('hidden');
+      legend.classList.remove('hidden');
+
+      legend.innerHTML = `
+        <span class="leg-item"><span class="leg-swatch" style="background:#22d3ee"></span>Konteyner</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#ff5268"></span>Tanker</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#eab308"></span>Dökme Yük</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#00ff88"></span>Yolcu</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#c084fc"></span>Askeri/Devriye</span>
+      `;
+
+      toolbar.innerHTML = `
+        <input type="text" class="mini-input" id="shipSearchInput" placeholder="Gemi adı, MMSI veya IMO ara..." style="width:205px;" />
+        <select class="mini-select" id="shipTypeFilter">
+          <option value="ALL">Tüm Gemi Tipleri</option>
+          <option value="Container">Container</option>
+          <option value="Tanker">Tanker</option>
+          <option value="Bulk Carrier">Bulk Carrier</option>
+          <option value="Cargo">Cargo</option>
+          <option value="LNG Carrier">LNG Carrier</option>
+          <option value="Passenger">Passenger</option>
+          <option value="Naval/Patrol">Naval/Patrol</option>
+        </select>
+        <button class="chip-btn" data-fly="41.10,29.05,10">İstanbul Boğazı</button>
+        <button class="chip-btn" data-fly="30.45,32.33,8">Süveyş</button>
+        <button class="chip-btn" data-fly="26.56,56.25,8">Hürmüz</button>
+        <button class="chip-btn" data-fly="1.30,103.85,8">Malakka</button>
+        <button class="chip-btn" data-fly="51.03,1.48,8">İngiliz Kanalı</button>
+        <button class="chip-btn" data-fly="9.12,-79.75,9">Panama</button>
+      `;
+
+      toolbar.querySelectorAll('[data-fly]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [lt, ln, z] = btn.getAttribute('data-fly').split(',').map(Number);
+          map.flyTo([lt, ln], z, { duration: 0.7 });
+        });
+      });
+
+      document.getElementById('shipSearchInput').addEventListener('input', applyShipFilters);
+      document.getElementById('shipTypeFilter').addEventListener('change', applyShipFilters);
+
+      shipCanvasLayer.addTo(map);
+      await fetchShipsData();
+
+      clearInterval(radarTimer);
+      radarTimer = setInterval(() => {
+        if (currentTab === 'ships') fetchShipsData();
+      }, 25000);
+    }
+
+    async function fetchShipsData() {
+      document.getElementById('liveCounterPill').textContent = 'DENİZ RADARI: YÜKLENİYOR...';
+      try {
+        const res = await fetch('/api/ships');
+        const json = await res.json();
+        allShips = json.ships || [];
+        applyShipFilters();
+      } catch {
+        document.getElementById('liveCounterPill').textContent = 'DENİZ RADARI HATASI';
+      }
+    }
+
+    function applyShipFilters() {
+      const q = (document.getElementById('shipSearchInput')?.value || '').trim().toLowerCase();
+      const typeF = document.getElementById('shipTypeFilter')?.value || 'ALL';
+
+      filteredShips = allShips.filter((s) => {
+        if (typeF !== 'ALL' && s.type !== typeF) return false;
+        if (q) {
+          const hay = `${s.name} ${s.mmsi} ${s.imo} ${s.flag}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      shipCanvasLayer.redraw();
+      updateCounterPill();
+    }
+
+    function openShipTelemetry(ship) {
+      const panel = document.getElementById('rightPanel');
+      const titleEl = document.getElementById('rightPanelTitle');
+      const bodyEl = document.getElementById('rightPanelBody');
+
+      const sogKts = Number(ship.sog || 0).toFixed(1);
+      const sogKmh = (Number(ship.sog || 0) * 1.852).toFixed(1);
+      const hdg = ship.heading ?? ship.cog ?? 0;
+
+      titleEl.innerHTML = '🚢 DENİZ RADARI PANELİ';
+      bodyEl.innerHTML = `
+        <div class="telemetry-hero">
+          <div>
+            <div class="hero-callsign">${escapeHtml(ship.name)}</div>
+            <div class="hero-sub">${escapeHtml(ship.type)} • ${escapeHtml(ship.flag)}</div>
+          </div>
+          <svg width="46" height="46" viewBox="0 0 46 46">
+            <circle cx="23" cy="23" r="20" fill="#090d14" stroke="rgba(0,255,136,0.35)" stroke-width="1.5" />
+            <g transform="translate(23,23) rotate(${hdg})">
+              <polygon points="0,-14 5,10 0,6 -5,10" fill="#00ff88" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="tele-card">
+            <div class="tele-label">MMSI Numarası</div>
+            <div class="tele-val">${ship.mmsi}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">IMO Numarası</div>
+            <div class="tele-val">${ship.imo || '-'}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Gemi Tipi / Bayrak</div>
+            <div class="tele-val">${escapeHtml(ship.type)}</div>
+            <div class="tele-sub">${escapeHtml(ship.flag)}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Seyir Hızı (SOG)</div>
+            <div class="tele-val">${sogKts} knot</div>
+            <div class="tele-sub">${sogKmh} km/s</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Rota (COG)</div>
+            <div class="tele-val">${ship.cog}°</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Baş Açısı (Heading)</div>
+            <div class="tele-val">${hdg}°</div>
+          </div>
+        </div>
+
+        <div class="tele-card">
+          <div class="tele-label">Seyir Durumu &amp; Konum</div>
+          <div class="tele-val" style="font-size:12.5px; color:#00ff88;">${escapeHtml(ship.status)}</div>
+          <div class="tele-sub" style="margin-top:4px;">Koordinat: ${ship.lat.toFixed(5)}°, ${ship.lon.toFixed(5)}°</div>
+        </div>
+
+        <button class="btn btn-ai" id="btnGroqShip">
+          🤖 Groq AI ile Gemi Analizi (GPT-OSS-120B)
+        </button>
+        <div id="groqShipOut"></div>
+      `;
+
+      panel.classList.remove('hidden');
+
+      document.getElementById('btnGroqShip').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const out = document.getElementById('groqShipOut');
+        btn.disabled = true;
+        btn.textContent = '⏳ Groq AI gemiyi analiz ediyor...';
+        out.innerHTML = '<div class="ai-output-box">AIS ve deniz koridoru analizi yapılıyor...</div>';
+        try {
+          const r = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'ship', data: ship })
+          });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error || 'Analiz hatası');
+          out.innerHTML = `<div class="ai-output-box">${escapeHtml(j.analysis)}</div>`;
+        } catch (err) {
+          out.innerHTML = `<div class="alert-banner">⚠️ ${escapeHtml(err.message)}</div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🤖 Groq AI ile Gemi Analizi';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 12. ✈️ UÇAK SEKMESİ VE UÇUŞ TELEMETRİ PANELİ
+    // =========================================================================
+    async function activateFlightsTab() {
+      const toolbar = document.getElementById('radarToolbar');
+      const legend = document.getElementById('radarLegend');
+      toolbar.classList.remove('hidden');
+      legend.classList.remove('hidden');
+
+      legend.innerHTML = `
+        <span class="leg-item"><span class="leg-swatch" style="background:#00ff88"></span>&lt; 10.000 ft</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#38bdf8"></span>10k–25k ft</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#facc15"></span>25k–35k ft</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#f472b6"></span>FL350+</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#ff3b5c"></span>Squawk Acil (7700/7600/7500)</span>
+      `;
+
+      toolbar.innerHTML = `
+        <input type="text" class="mini-input" id="flightSearchInput" placeholder="Callsign, ICAO24 veya ülke ara..." style="width:205px;" />
+        <select class="mini-select" id="flightAltFilter">
+          <option value="ALL">Tüm İrtifalar</option>
+          <option value="HIGH">Yüksek Seyir (FL300+)</option>
+          <option value="MID">Orta İrtifa (10k-30k ft)</option>
+          <option value="LOW">Alçak / Kalkış-İniş</option>
+          <option value="EMERGENCY">Acil Squawk (7700/7600/7500)</option>
+        </select>
+        <button class="chip-btn" data-fly="39.5,32.5,6">Türkiye</button>
+        <button class="chip-btn" data-fly="48.5,11.0,5">Avrupa</button>
+        <button class="chip-btn" data-fly="48.0,-35.0,4">Kuzey Atlantik</button>
+        <button class="chip-btn" data-fly="25.2,52.5,6">Orta Doğu</button>
+        <button class="chip-btn" data-fly="38.5,-95.0,4">Kuzey Amerika</button>
+      `;
+
+      toolbar.querySelectorAll('[data-fly]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [lt, ln, z] = btn.getAttribute('data-fly').split(',').map(Number);
+          map.flyTo([lt, ln], z, { duration: 0.7 });
+        });
+      });
+
+      document.getElementById('flightSearchInput').addEventListener('input', applyFlightFilters);
+      document.getElementById('flightAltFilter').addEventListener('change', applyFlightFilters);
+
+      flightCanvasLayer.addTo(map);
+      await fetchFlightsData();
+
+      clearInterval(radarTimer);
+      radarTimer = setInterval(() => {
+        if (currentTab === 'flights') fetchFlightsData();
+      }, 20000);
+    }
+
+    async function fetchFlightsData() {
+      document.getElementById('liveCounterPill').textContent = 'HAVA RADARI: YÜKLENİYOR...';
+      try {
+        const res = await fetch('/api/flights');
+        const json = await res.json();
+        allFlights = json.states || [];
+        applyFlightFilters();
+      } catch {
+        document.getElementById('liveCounterPill').textContent = 'HAVA RADARI HATASI';
+      }
+    }
+
+    function applyFlightFilters() {
+      const q = (document.getElementById('flightSearchInput')?.value || '').trim().toLowerCase();
+      const altF = document.getElementById('flightAltFilter')?.value || 'ALL';
+
+      filteredFlights = allFlights.filter((f) => {
+        const altM = f[5] || 0;
+        const squawk = f[10];
+        if (altF === 'HIGH' && altM < 9144) return false;
+        if (altF === 'MID' && (altM < 3048 || altM >= 9144)) return false;
+        if (altF === 'LOW' && altM >= 3048) return false;
+        if (altF === 'EMERGENCY' && !['7700', '7600', '7500'].includes(squawk)) return false;
+
+        if (q) {
+          const hay = `${f[1]} ${f[0]} ${f[2]} ${f[10] || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      flightCanvasLayer.redraw();
+      updateCounterPill();
+    }
+
+    function openFlightTelemetry(f) {
+      const [
+        icao24,
+        callsign,
+        originCountry,
+        lon,
+        lat,
+        baroM,
+        velMs,
+        trueTrack,
+        vRateMs,
+        geoM,
+        squawk,
+        posSourceCode
+      ] = f;
+
+      const baroFt = baroM != null ? Math.round(baroM * 3.28084) : null;
+      const geoFt = geoM != null ? Math.round(geoM * 3.28084) : null;
+      const velKts = velMs != null ? Math.round(velMs * 1.94384) : null;
+      const velKmh = velMs != null ? Math.round(velMs * 3.6) : null;
+      const vRateFpm = vRateMs != null ? Math.round(vRateMs * 196.85) : 0;
+
+      let vRateBadge = '→ Düz Uçuş';
+      let vRateColor = '#94a3b8';
+      if (vRateMs > 1.2) {
+        vRateBadge = '↗ Tırmanıyor';
+        vRateColor = '#00ff88';
+      } else if (vRateMs < -1.2) {
+        vRateBadge = '↘ Alçalıyor';
+        vRateColor = '#ffb020';
+      }
+
+      const posMap = { 0: 'ADS-B', 1: 'ASTERIX', 2: 'MLAT', 3: 'FLARM' };
+      const posSource = posMap[posSourceCode] || 'ADS-B';
+
+      const emergMap = {
+        '7700': 'ACİL DURUM (7700 - General Emergency)',
+        '7600': 'TELSİZ ARIZASI (7600 - Radio Failure)',
+        '7500': 'KAÇIRMA ALARMI (7500 - Hijack)'
+      };
+      const emergMsg = emergMap[squawk] || null;
+
+      const panel = document.getElementById('rightPanel');
+      const titleEl = document.getElementById('rightPanelTitle');
+      const bodyEl = document.getElementById('rightPanelBody');
+
+      titleEl.innerHTML = '✈️ UÇUŞ TELEMETRİ PANELİ';
+      bodyEl.innerHTML = `
+        ${emergMsg ? `<div class="alert-banner">🚨 SQUAWK UYARISI: ${emergMsg}</div>` : ''}
+
+        <div class="telemetry-hero">
+          <div>
+            <div class="hero-callsign">${escapeHtml(callsign || icao24.toUpperCase())}</div>
+            <div class="hero-sub">ICAO24: ${escapeHtml(icao24.toUpperCase())} • ${escapeHtml(originCountry)}</div>
+          </div>
+          <svg width="48" height="48" viewBox="0 0 48 48">
+            <circle cx="24" cy="24" r="21" fill="#090d14" stroke="rgba(56,189,248,0.4)" stroke-width="1.5" />
+            <g transform="translate(24,24) rotate(${trueTrack || 0})">
+              <path d="M0,-14 L3,-4 L13,2 L13,5 L3,3 L2,10 L6,13 L0,11 L-6,13 L-2,10 L-3,3 L-13,5 L-13,2 L-3,-4 Z" fill="#38bdf8" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="tele-card">
+            <div class="tele-label">Barometrik İrtifa</div>
+            <div class="tele-val">${baroFt != null ? `${baroFt.toLocaleString('tr-TR')} ft` : 'Yerde'}</div>
+            <div class="tele-sub">${baroM != null ? `${Math.round(baroM).toLocaleString('tr-TR')} m` : '-'}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Geometrik İrtifa</div>
+            <div class="tele-val">${geoFt != null ? `${geoFt.toLocaleString('tr-TR')} ft` : '-'}</div>
+            <div class="tele-sub">${geoM != null ? `${Math.round(geoM).toLocaleString('tr-TR')} m` : '-'}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Yer Hızı (Ground Speed)</div>
+            <div class="tele-val">${velKts != null ? `${velKts} kts` : '-'}</div>
+            <div class="tele-sub">${velKmh != null ? `${velKmh} km/s` : '-'}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Dikey Hız (V/S)</div>
+            <div class="tele-val" style="color:${vRateColor}">${vRateFpm > 0 ? '+' : ''}${vRateFpm} ft/dk</div>
+            <div class="tele-sub">${vRateMs ?? 0} m/s • ${vRateBadge}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Yön Açısı (True Track)</div>
+            <div class="tele-val">${Math.round(trueTrack || 0)}°</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Squawk Kodu</div>
+            <div class="tele-val" style="color:${emergMsg ? '#ff3b5c' : '#00ff88'}">${escapeHtml(squawk || 'N/A')}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Konum Kaynağı</div>
+            <div class="tele-val">${posSource}</div>
+          </div>
+          <div class="tele-card">
+            <div class="tele-label">Tescil Ülkesi</div>
+            <div class="tele-val" style="font-size:11.5px;">${escapeHtml(originCountry)}</div>
+          </div>
+        </div>
+
+        <div class="tele-card">
+          <div class="tele-label">Tam Koordinatlar</div>
+          <div class="tele-val">${lat.toFixed(4)}°, ${lon.toFixed(4)}°</div>
+        </div>
+
+        <button class="btn btn-ai" id="btnGroqFlight">
+          🤖 Groq AI ile Uçuş Analizi (GPT-OSS-120B)
+        </button>
+        <div id="groqFlightOut"></div>
+      `;
+
+      panel.classList.remove('hidden');
+
+      document.getElementById('btnGroqFlight').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const out = document.getElementById('groqFlightOut');
+        btn.disabled = true;
+        btn.textContent = '⏳ Groq AI uçuşu analiz ediyor...';
+        out.innerHTML = '<div class="ai-output-box">Uçuş telemetrisi ve hava sahası analizi hazırlanıyor...</div>';
+
+        const flightObj = {
+          icao24,
+          callsign,
+          origin_country: originCountry,
+          lon,
+          lat,
+          baro_altitude: baroM,
+          velocity: velMs,
+          true_track: trueTrack,
+          vertical_rate: vRateMs,
+          geo_altitude: geoM,
+          squawk,
+          position_source: posSourceCode
+        };
+
+        try {
+          const r = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'flight', data: flightObj })
+          });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error || 'Analiz hatası');
+          out.innerHTML = `<div class="ai-output-box">${escapeHtml(j.analysis)}</div>`;
+        } catch (err) {
+          out.innerHTML = `<div class="alert-banner">⚠️ ${escapeHtml(err.message)}</div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🤖 Groq AI ile Uçuş Analizi';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 13. SEKME GEÇİŞ YÖNETİMİ
+    // =========================================================================
+    async function switchTab(tabName) {
+      currentTab = tabName;
+      clearInterval(radarTimer);
+
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+      });
+
+      Object.values(layerGroups).forEach((g) => map.removeLayer(g));
+      map.removeLayer(goodNewsLayerGroup);
+      map.removeLayer(shipCanvasLayer);
+      map.removeLayer(flightCanvasLayer);
+
+      document.getElementById('leftSidebar').classList.add('hidden');
+      document.getElementById('radarToolbar').classList.add('hidden');
+      document.getElementById('radarLegend').classList.add('hidden');
+      document.getElementById('rightPanel').classList.add('hidden');
+
+      if (tabName === 'main') {
+        document.getElementById('leftSidebar').classList.remove('hidden');
+        for (const id of activeLayers) {
+          await renderMainLayer(id);
+        }
+        updateCounterPill();
+      } else if (tabName === 'goodnews') {
+        await activateGoodNewsTab();
+      } else if (tabName === 'ships') {
+        await activateShipsTab();
+      } else if (tabName === 'flights') {
+        await activateFlightsTab();
+      }
+    }
+
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    renderLayerList();
+    switchTab('main');
+  </script>
+</body>
+</html>
